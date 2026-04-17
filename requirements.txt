@@ -1,2 +1,5 @@
 streamlit
-Pillow
+pandas
+matplotlib
+gensim
+scikit-learn
