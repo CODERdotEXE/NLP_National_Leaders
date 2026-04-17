@@ -313,7 +313,7 @@ def overview_page(analysis: dict[str, Any], topn: int, threshold: float) -> None
     if date_min is not None and date_max is not None:
         # coverage = f"{date_min.strftime('%d %b %Y')} to {date_max.strftime('%d %b %Y')}"
         # Change the format from '%d %b %Y' to '%d/%m/%y'
-        coverage = f"{date_max.strftime('%m/%y')}"
+        coverage = f"{date_min.strftime('%m/%y')}"
     
     # UPDATED: Replaced inline styles with CSS classes tied to native variables
     st.markdown(
