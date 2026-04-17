@@ -307,15 +307,93 @@ def chips(words: list[str], color: str) -> str:
     )
 
 
+# def overview_page(analysis: dict[str, Any], topn: int, threshold: float) -> None:
+#     date_min, date_max = analysis["date_min"], analysis["date_max"]
+#     coverage = "Unknown"
+#     if date_min is not None and date_max is not None:
+#         # coverage = f"{date_min.strftime('%d %b %Y')} to {date_max.strftime('%d %b %Y')}"
+#         # Change the format from '%d %b %Y' to '%d/%m/%y'
+#         coverage = f"{date_min.strftime('%m/%y')}"
+    
+#     # UPDATED: Replaced inline styles with CSS classes tied to native variables
+#     st.markdown(
+#         """
+#         <div class="hero">
+#             <div class="hero-subtitle">Integrated Streamlit App</div>
+#             <div class="hero-title">Political topic modeling dashboard</div>
+#             <div class="hero-text">
+#                 This app reads your scraped CSV directly, rebuilds the topic models inside Streamlit, moves navigation into the sidebar,
+#                 and makes the overlap view fully dynamic with live <strong>Top N</strong> and <strong>similarity threshold</strong> controls.
+#             </div>
+#         </div>
+#         """,
+#         unsafe_allow_html=True,
+#     )
+#     m1, m2, m3, m4, m5 = st.columns(5)
+#     m1.metric("Unique articles", f"{analysis['rows']:,}")
+#     m2.metric("Original rows", f"{analysis['raw_rows']:,}")
+#     m3.metric("Coverage", coverage)
+#     m4.metric("Top N words", topn)
+#     m5.metric("Similarity threshold", f"{threshold:.2f}")
+
+#     leader_a, leader_b = list(LEADERS)
+#     match = match_topics(
+#         [topic[:topn] for topic in analysis["leaders"][leader_a]["keywords"]],
+#         [topic[:topn] for topic in analysis["leaders"][leader_b]["keywords"]],
+#         threshold,
+#     )
+#     st.info(
+#         f"At the current settings, the dashboard finds {len(match['matches'])} shared topic pair(s), "
+#         f"{len(match['unique_a'])} topic(s) unique to {leader_a}, and {len(match['unique_b'])} unique to {leader_b}."
+#     )
+#     if match["matches"]:
+#         strongest = max(match["matches"], key=lambda item: item["similarity"])
+#         shared = ", ".join(pretty(word) for word in strongest["overlap"]) or "no shared words"
+#         st.caption(
+#             f"Strongest overlap: {analysis['leaders'][leader_a]['labels'][strongest['topic_a']]} vs "
+#             f"{analysis['leaders'][leader_b]['labels'][strongest['topic_b']]} "
+#             f"(similarity {strongest['similarity']:.2f}; overlap: {shared})."
+#         )
+
+#     left, right = st.columns([1.25, 1])
+#     with left:
+#         st.subheader("Article volume")
+#         st.bar_chart(analysis["data"]["leader"].value_counts().rename_axis("leader").to_frame("articles"))
+#         if not analysis["timeline"].empty:
+#             st.subheader("Weekly coverage")
+#             st.line_chart(analysis["timeline"])
+#     with right:
+#         st.subheader("Model summary")
+#         summary = pd.DataFrame(
+#             [
+#                 {
+#                     "Leader": leader,
+#                     "Role": LEADERS[leader]["role"],
+#                     "Articles": len(info["data"]),
+#                     "Best k": info["best_k"],
+#                     "Best coherence": round(info["best_score"], 3),
+#                 }
+#                 for leader, info in analysis["leaders"].items()
+#             ]
+#         )
+#         st.dataframe(summary, hide_index=True, use_container_width=True)
+#         st.subheader("Top sources")
+#         sources = (
+#             analysis["source_counts"]
+#             .groupby("source", as_index=False)["articles"]
+#             .sum()
+#             .sort_values("articles", ascending=False)
+#             .head(10)
+#             .set_index("source")
+#         )
+#         st.bar_chart(sources)
+
 def overview_page(analysis: dict[str, Any], topn: int, threshold: float) -> None:
     date_min, date_max = analysis["date_min"], analysis["date_max"]
     coverage = "Unknown"
     if date_min is not None and date_max is not None:
-        # coverage = f"{date_min.strftime('%d %b %Y')} to {date_max.strftime('%d %b %Y')}"
-        # Change the format from '%d %b %Y' to '%d/%m/%y'
-        coverage = f"{date_min.strftime('%m/%y')}"
+        coverage = f"{date_max.strftime('%m/%y')}"
     
-    # UPDATED: Replaced inline styles with CSS classes tied to native variables
     st.markdown(
         """
         <div class="hero">
@@ -357,11 +435,37 @@ def overview_page(analysis: dict[str, Any], topn: int, threshold: float) -> None
 
     left, right = st.columns([1.25, 1])
     with left:
-        st.subheader("Article volume")
-        st.bar_chart(analysis["data"]["leader"].value_counts().rename_axis("leader").to_frame("articles"))
-        if not analysis["timeline"].empty:
-            st.subheader("Weekly coverage")
-            st.line_chart(analysis["timeline"])
+        st.subheader("Topic trends over time")
+        
+        # Added toggle to switch between leaders
+        trend_leader = st.radio("Select leader:", list(LEADERS.keys()), horizontal=True)
+        
+        df_trend = analysis["leaders"][trend_leader]["data"].copy()
+        
+        if df_trend["parsed_date"].notna().any():
+            df_trend = df_trend.dropna(subset=["parsed_date"])
+            
+            # Map the dominant topic IDs back to their human-readable keyword labels
+            labels_dict = analysis["leaders"][trend_leader]["labels"]
+            df_trend["Topic Name"] = df_trend["dominant_topic"].map(labels_dict)
+            
+            # Group by Month Start (MS) and the Topic Name
+            monthly_trends = (
+                df_trend
+                .set_index("parsed_date")
+                .groupby([pd.Grouper(freq="MS"), "Topic Name"])
+                .size()
+                .unstack(fill_value=0)
+            )
+            
+            # Format the X-axis index to "Month, Year" (e.g., "Jan 2024")
+            monthly_trends.index = monthly_trends.index.strftime("%b %Y")
+            
+            # Plot the multi-line chart
+            st.line_chart(monthly_trends)
+        else:
+            st.info(f"No date information available in the dataset to plot a timeline for {trend_leader}.")
+
     with right:
         st.subheader("Model summary")
         summary = pd.DataFrame(
